@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>agentcage | Unprivileged Linux Kernel Sandbox (Landlock + seccomp-BPF) for AI Agents — Jacob William Dishongh</title>
+  <meta name="description" content="Zero-dependency 3.2 MB Go Linux kernel sandbox enforcing Landlock LSM, compiled classic seccomp-BPF bytecode, unprivileged namespaces, RLIMITs, and credential scrubbing for MCP servers and AI coding agents." />
+  <meta name="author" content="Jacob William Dishongh" />
+  <link rel="canonical" href="https://jdishongh3.github.io/agentcage/" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareSourceCode",
+        "name": "agentcage",
+        "description": "Zero-dependency Go Linux kernel sandbox enforcing Landlock LSM, compiled classic seccomp-BPF bytecode, unprivileged Linux namespaces, RLIMITs, and environment credential scrubbing for AI agents and MCP servers.",
+        "codeRepository": "https://github.com/jdishongh3/agentcage",
+        "url": "https://jdishongh3.github.io/agentcage/",
+        "programmingLanguage": "Go",
+        "license": "https://opensource.org/licenses/MIT",
+        "author": {
+          "@type": "Person",
+          "name": "Jacob William Dishongh",
+          "sameAs": [
+            "https://github.com/jdishongh3",
+            "https://jdishongh3.github.io/capchain/",
+            "https://jdishongh3.github.io/flowproof/",
+            "https://jdishongh3.github.io/mcp-lattice/",
+            "https://jdishongh3.github.io/trajectory-gap/"
+          ]
+        }
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg:#050811; --panel:#0c1322; --panel-alt:#111b2e; --border:#1e293b;
+      --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e;
+      --warn:#f59e0b; --pink:#ec4899;
+      --mono:"JetBrains Mono",Consolas,monospace; --sans:"Inter",-apple-system,sans-serif;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:radial-gradient(circle at top right, #162638 0%, var(--bg) 52%); color:var(--text); font-family:var(--sans); line-height:1.65; }
+    a { color:var(--accent); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    .wrap { max-width:1080px; margin:0 auto; padding:3.25rem 1.5rem 4.5rem; }
+    .eyebrow { display:inline-block; font-family:var(--mono); font-size:0.78rem; letter-spacing:0.08em; text-transform:uppercase; color:#fcd34d; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.4); padding:0.3rem 0.75rem; border-radius:999px; margin-bottom:1rem; }
+    h1 { font-size:clamp(2.1rem, 4.2vw, 3.1rem); margin:0 0 0.75rem; letter-spacing:-0.02em; }
+    .sub { font-size:1.12rem; color:var(--muted); max-width:840px; margin-bottom:1.65rem; }
+    .cta-row { display:flex; flex-wrap:wrap; gap:0.85rem; margin-bottom:2.25rem; }
+    .btn { display:inline-block; font-family:var(--mono); font-size:0.86rem; padding:0.65rem 1.15rem; border-radius:8px; border:1px solid var(--border); background:var(--panel-alt); color:var(--text); }
+    .btn-play { background:rgba(236,72,153,0.18); border-color:rgba(236,72,153,0.6); color:#f9a8d4; font-weight:700; }
+    .btn-primary { background:rgba(56,189,248,0.18); border-color:rgba(56,189,248,0.55); color:var(--accent); font-weight:600; }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:0.9rem; margin-bottom:2.4rem; }
+    .stat { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:1.1rem; }
+    .stat .k { font-family:var(--mono); font-size:0.73rem; text-transform:uppercase; color:var(--muted); letter-spacing:0.06em; }
+    .stat .v { font-family:var(--mono); font-size:1.48rem; font-weight:700; margin-top:0.25rem; color:var(--accent); }
+    h2 { font-size:1.4rem; margin:2.5rem 0 1rem; border-bottom:1px solid var(--border); padding-bottom:0.45rem; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1.1rem; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:1.35rem; }
+    .card h3 { margin:0 0 0.45rem; font-family:var(--mono); font-size:1rem; color:var(--accent); }
+    .card p { margin:0; color:var(--muted); font-size:0.94rem; }
+    pre { background:#04070e; border:1px solid var(--border); border-radius:10px; padding:1.1rem 1.25rem; overflow-x:auto; font-family:var(--mono); font-size:0.84rem; color:#cbd5e1; }
+    footer { margin-top:3.5rem; padding-top:1.35rem; border-top:1px solid var(--border); font-size:0.84rem; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.75rem; font-family:var(--mono); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <span class="eyebrow">Ring-0 Containment • Zero-Dependency Go Binary • No Root / No Docker</span>
+    <h1><code>agentcage</code></h1>
+    <p class="sub">
+      Unprivileged Linux kernel sandbox built in pure Go stdlib enforcing <strong>Landlock LSM</strong>,
+      hand-assembled classic <strong><code>seccomp-BPF</code> bytecode</strong>, <strong>Linux namespaces</strong>,
+      kernel <strong><code>RLIMIT</code>s</strong>, and <strong>ambient credential scrubbing</strong> around untrusted
+      AI coding agents and MCP servers in <strong>~4.0 ms</strong>.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-play" href="./bpf-explorer.html">Launch Interactive seccomp-BPF Bytecode Explorer &rarr;</a>
+      <a class="btn btn-primary" href="./report.html">Inspect 9-Probe Real Kernel Breakout Report</a>
+      <a class="btn" href="https://github.com/jdishongh3/agentcage">GitHub: jdishongh3/agentcage</a>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Live Cage Cold Start</div><div class="v">~4.0 ms</div></div>
+      <div class="stat"><div class="k">BPF Compile + VM Verify</div><div class="v">~8.1 &micro;s</div></div>
+      <div class="stat"><div class="k">Real Kernel Probes</div><div class="v" style="color:var(--ok)">9 / 9 Contained</div></div>
+      <div class="stat"><div class="k">Static Binary / Deps</div><div class="v" style="color:var(--warn)">3.2 MB • 0 Deps</div></div>
+    </div>
+    <h2>Five Orthogonal Kernel Containment Layers</h2>
+    <div class="grid">
+      <article class="card">
+        <h3>Linux Landlock LSM (ABI v1–v10)</h3>
+        <p>Raw kernel syscalls (444/445/446) with exact 12-byte packed rules return <code>EACCES</code> on any access to <code>~/.ssh</code>, <code>~/.aws</code>, <code>~/.env</code>, or writes into <code>--ro</code> workspaces.</p>
+      </article>
+      <article class="card">
+        <h3>Hand-Assembled seccomp-BPF</h3>
+        <p>Compiles 41 <code>struct sock_filter</code> instructions verifying CPU architecture, blocking <code>AF_INET/AF_INET6/AF_PACKET</code> sockets while allowing <code>AF_UNIX</code>, and denying <code>ptrace</code>, <code>unshare</code>, <code>mount</code>, <code>bpf</code>, and <code>io_uring</code>.</p>
+      </article>
+      <article class="card">
+        <h3>Unprivileged Linux Namespaces</h3>
+        <p>Spawns isolated <code>CLONE_NEWUSER | NEWNET | NEWUTS | NEWIPC</code> cages when permitted, with automatic AppArmor fallback preserving full Landlock + seccomp-BPF containment.</p>
+      </article>
+      <article class="card">
+        <h3>NO_NEW_PRIVS &amp; RLIMIT Ceilings</h3>
+        <p>Locks <code>PR_SET_NO_NEW_PRIVS=1</code> permanently and enforces per-process <code>RLIMIT_AS</code>, <code>RLIMIT_CPU</code>, <code>RLIMIT_NOFILE</code>, and <code>RLIMIT_FSIZE</code> before <code>execve</code>.</p>
+      </article>
+      <article class="card">
+        <h3>Zero-Trust Env Scrubber</h3>
+        <p>Strips ambient <code>OPENAI_*</code>, <code>AWS_*</code>, <code>GITHUB_*</code>, <code>STRIPE_*</code>, and <code>SSH_AUTH_SOCK</code> secrets before launching child agents and logs scrubbed key names in SHA-256 receipts.</p>
+      </article>
+      <article class="card">
+        <h3>Built-In BPF VM &amp; Disassembler</h3>
+        <p><code>agentcage inspect-bpf</code> disassembles every compiled <code>sock_filter</code> instruction with SHA-256 fingerprints, verified by a pure-Go classic BPF virtual machine before kernel load.</p>
+      </article>
+    </div>
+    <h2>CLI Quickstart</h2>
+    <pre><code>git clone https://github.com/jdishongh3/agentcage.git
+cd agentcage &amp;&amp; go build -trimpath -ldflags="-s -w" -o ./agentcage ./cmd/agentcage
+
+# Run all 9 live Linux kernel breakout probes inside real caged processes
+./agentcage selftest --report kernel-report.html
+
+# Cage any untrusted MCP server with SHA-256 execution attestation
+./agentcage run --profile mcp-airgap --ro /workspace --rw /tmp/out \
+  --attest receipt.json -- python3 mcp_server.py</code></pre>
+    <footer>
+      <span>&copy; 2026 Jacob William Dishongh (<a href="https://github.com/jdishongh3">@jdishongh3</a>) • MIT License</span>
+      <span>5-Layer Stack: <a href="https://jdishongh3.github.io/agentcage/">agentcage</a> &bull; <a href="https://jdishongh3.github.io/mcp-lattice/">mcp-lattice</a> &bull; <a href="https://jdishongh3.github.io/capchain/">capchain</a> &bull; <a href="https://jdishongh3.github.io/flowproof/">flowproof</a> &bull; <a href="https://jdishongh3.github.io/trajectory-gap/">trajectory-gap</a></span>
+    </footer>
+  </main>
+</body>
+</html>

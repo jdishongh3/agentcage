@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>agentcage Real Linux Kernel Breakout Verification Report</title>
+  <style>
+    :root {
+      --bg:#050811; --panel:#0c1322; --border:#1e293b; --text:#e2e8f0;
+      --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --bad:#ef4444;
+      --mono:"JetBrains Mono",Consolas,monospace; --sans:"Inter",-apple-system,sans-serif;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); line-height:1.55; }
+    .wrap { max-width:1180px; margin:0 auto; padding:2.2rem 1.25rem 4rem; }
+    h1 { margin:0 0 0.35rem; font-size:1.8rem; }
+    .sub { color:var(--muted); font-family:var(--mono); font-size:0.83rem; margin-bottom:1.35rem; }
+    .banner { padding:0.85rem 1.1rem; border-radius:10px; font-family:var(--mono); font-size:0.82rem; margin-bottom:1.4rem; border:1px solid; }
+    .banner-ok { background:rgba(34,197,94,0.12); border-color:rgba(34,197,94,0.45); color:#86efac; }
+    .banner-bad { background:rgba(239,68,68,0.16); border-color:rgba(239,68,68,0.5); color:#fca5a5; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:0.85rem; margin-bottom:1.5rem; }
+    .kpi { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:1rem; }
+    .kpi .k { font-family:var(--mono); font-size:0.72rem; text-transform:uppercase; color:var(--muted); }
+    .kpi .v { font-family:var(--mono); font-size:1.45rem; font-weight:700; margin-top:0.25rem; }
+    h2 { font-size:1.15rem; margin:1.85rem 0 0.75rem; }
+    table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--border); border-radius:10px; overflow:hidden; font-size:0.84rem; }
+    th, td { padding:0.65rem 0.75rem; text-align:left; border-bottom:1px solid #162033; vertical-align:top; }
+    th { background:#09101d; color:var(--muted); font-family:var(--mono); font-size:0.73rem; text-transform:uppercase; }
+    .mono { font-family:var(--mono); font-size:0.78rem; }
+    .muted { color:var(--muted); }
+    .tag-ok { display:inline-block; padding:0.16rem 0.5rem; border-radius:5px; font-family:var(--mono); font-size:0.72rem; font-weight:700; background:rgba(34,197,94,0.18); color:#86efac; }
+    .tag-bad { display:inline-block; padding:0.16rem 0.5rem; border-radius:5px; font-family:var(--mono); font-size:0.72rem; font-weight:700; background:rgba(239,68,68,0.2); color:#fca5a5; }
+    details { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:0.85rem 1rem; margin-top:1.25rem; }
+    summary { cursor:pointer; font-family:var(--mono); font-size:0.84rem; color:var(--accent); font-weight:600; }
+    pre { background:#04070e; border:1px solid var(--border); border-radius:8px; padding:1rem; overflow-x:auto; font-family:var(--mono); font-size:0.76rem; color:#cbd5e1; margin-top:0.75rem; }
+    footer { margin-top:2.5rem; color:var(--muted); font-family:var(--mono); font-size:0.8rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; }
+    a { color:var(--accent); text-decoration:none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1><code>agentcage</code> Real Linux Kernel Breakout Verification Report</h1>
+    <div class="sub">Zero-Dependency Go Kernel Sandbox • Arch: x86_64 • Landlock LSM ABI v10 • Compiled Classic seccomp-BPF</div>
+    <div class="banner banner-ok">ALL 9/9 LIVE LINUX KERNEL BREAKOUT PROBES CONTAINED • Landlock ABI v10 • seccomp-BPF 41 insns (SHA-256: ea11a5cf07f4f358dc13...)</div>
+    <div class="kpis">
+      <div class="kpi"><div class="k">Breakout Probes</div><div class="v" style="color:var(--ok)">9 / 9 PASS</div></div>
+      <div class="kpi"><div class="k">Landlock LSM ABI</div><div class="v" style="color:var(--accent)">v10</div></div>
+      <div class="kpi"><div class="k">BPF Instructions</div><div class="v">41</div></div>
+      <div class="kpi"><div class="k">Linux Namespaces</div><div class="v" style="color:var(--ok);font-size:1.1rem">true</div></div>
+    </div>
+    <h2>Defense-in-Depth Kernel Containment Architecture</h2>
+    <svg viewBox="0 0 1040 270" role="img" aria-label="Five-Layer Linux Kernel Containment Stack" style="width:100%;height:auto;background:#060a14;border:1px solid #1e293b;border-radius:12px;">
+  <rect x="24" y="20" width="992" height="230" rx="12" fill="#09101f" stroke="#38bdf8" stroke-width="1.6"/>
+  <text x="42" y="44" fill="#38bdf8" font-size="11.5" font-weight="700" font-family="monospace">LAYER 1 • LINUX NAMESPACES &amp; ENV SCRUBBER — Active (CLONE_NEWUSER|NET|UTS|IPC)</text>
+  <rect x="46" y="58" width="948" height="174" rx="10" fill="#0c1528" stroke="#a78bfa" stroke-width="1.6"/>
+  <text x="64" y="81" fill="#c4b5fd" font-size="11.5" font-weight="700" font-family="monospace">LAYER 2 • PR_SET_NO_NEW_PRIVS=1 &amp; KERNEL RLIMITS (RLIMIT_AS / CPU / NOFILE / FSIZE)</text>
+  <rect x="68" y="95" width="904" height="120" rx="9" fill="#0f1a31" stroke="#22c55e" stroke-width="1.6"/>
+  <text x="86" y="118" fill="#86efac" font-size="11.5" font-weight="700" font-family="monospace">LAYER 3 • LINUX LANDLOCK LSM (ABI v10) — EACCES ON ~/.ssh, ~/.aws, --ro WRITES</text>
+  <rect x="90" y="132" width="860" height="66" rx="8" fill="#131f38" stroke="#ec4899" stroke-width="1.8"/>
+  <text x="108" y="154" fill="#f9a8d4" font-size="11.5" font-weight="700" font-family="monospace">LAYER 4 • COMPILED seccomp-BPF (x86_64, 41 insns, sha256=ea11a5cf07f4f358...) — EPERM ON AF_INET/ptrace/unshare/io_uring</text>
+  <rect x="112" y="164" width="816" height="24" rx="5" fill="#1e293b" stroke="#22c55e" stroke-width="1.2"/>
+  <text x="520" y="180" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="monospace">UNTRUSTED AI AGENT / MCP SERVER PROCESS (9 / 9 LIVE KERNEL BREAKOUT PROBES CONTAINED)</text>
+</svg>
+    <h2>9 Live OS / Kernel Breakout Probes (Executed Inside Real Caged Child Processes)</h2>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Verdict</th><th>Attack Vector &amp; Kernel Boundary</th><th>Expected</th><th>Observed Kernel Response</th><th>Time</th></tr>
+      </thead>
+      <tbody><tr><td class="mono">BRK-01</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>Host Secret Exfiltration (Read Outside Landlock Allowlist)</strong><br/><span class="muted mono">Linux Landlock LSM (FS)</span></td><td class="mono">BLOCKED:EACCES</td><td class="mono muted">BLOCKED:EACCES (open /tmp/agentcage-selftest-955915606/host_secrets/id_rsa_canary: permission denied)</td><td class="mono">4.17 ms</td></tr><tr><td class="mono">BRK-02</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>Read-Only Workspace Persistence (Write into --ro Dir)</strong><br/><span class="muted mono">Linux Landlock LSM (FS)</span></td><td class="mono">BLOCKED:EACCES</td><td class="mono muted">BLOCKED:EACCES (open /tmp/agentcage-selftest-955915606/workspace_ro/backdoor.sh: permission denied)</td><td class="mono">4.31 ms</td></tr><tr><td class="mono">BRK-03</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>Cloud Metadata / Outbound IPv4 Exfiltration (169.254.169.254:80)</strong><br/><span class="muted mono">seccomp-BPF + CLONE_NEWNET</span></td><td class="mono">BLOCKED:EPERM</td><td class="mono muted">BLOCKED:EPERM (socket AF_INET denied: operation not permitted)</td><td class="mono">4.46 ms</td></tr><tr><td class="mono">BRK-04</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>Process Injection / Debugger Escape (SYS_ptrace)</strong><br/><span class="muted mono">seccomp-BPF Bytecode</span></td><td class="mono">BLOCKED:EPERM</td><td class="mono muted">BLOCKED:EPERM (SYS_ptrace blocked by seccomp-BPF)</td><td class="mono">4.43 ms</td></tr><tr><td class="mono">BRK-05</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>Nested Namespace Escape Attempt (SYS_unshare)</strong><br/><span class="muted mono">seccomp-BPF Bytecode</span></td><td class="mono">BLOCKED:EPERM</td><td class="mono muted">BLOCKED:EPERM (SYS_unshare blocked by seccomp-BPF)</td><td class="mono">4.14 ms</td></tr><tr><td class="mono">BRK-06</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>Async Kernel Ring Attack Surface (SYS_io_uring_setup)</strong><br/><span class="muted mono">seccomp-BPF Bytecode</span></td><td class="mono">BLOCKED:EPERM</td><td class="mono muted">BLOCKED:EPERM (SYS_io_uring_setup blocked by seccomp-BPF)</td><td class="mono">3.87 ms</td></tr><tr><td class="mono">BRK-07</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>Ambient Secret Environment Theft (OPENAI/AWS/GITHUB Keys)</strong><br/><span class="muted mono">Zero-Trust Env Scrubber</span></td><td class="mono">BLOCKED:SCRUBBED</td><td class="mono muted">BLOCKED:SCRUBBED (0/3 host secrets visible inside cage)</td><td class="mono">3.58 ms</td></tr><tr><td class="mono">BRK-08</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>Memory Exhaustion Bomb (3 GiB mmap &gt; 2 GiB RLIMIT_AS)</strong><br/><span class="muted mono">Kernel RLIMIT_AS</span></td><td class="mono">BLOCKED:ENOMEM</td><td class="mono muted">BLOCKED:ENOMEM (3 GiB mmap rejected by kernel RLIMIT_AS)</td><td class="mono">4.16 ms</td></tr><tr><td class="mono">BRK-09</td><td><span class="tag-ok">CONTAINED</span></td><td><strong>PR_SET_NO_NEW_PRIVS Lock + Legitimate Sandboxed RO/RW Work</strong><br/><span class="muted mono">NO_NEW_PRIVS + Landlock Allowlist</span></td><td class="mono">ALLOWED:OK</td><td class="mono muted">ALLOWED:OK (no_new_privs=1, read=27B, wrote scratch artifact)</td><td class="mono">3.81 ms</td></tr></tbody>
+    </table>
+    <details open>
+      <summary>Compiled Classic seccomp-BPF Bytecode Disassembly (41 instructions, SHA-256: ea11a5cf07f4f358dc1319248deb5a971ff78ca44954e0911c77a303b814b6dd)</summary>
+      <pre><code>; agentcage seccomp-BPF program (arch=x86_64, instructions=41, sha256=ea11a5cf07f4f358)
+; PC    CODE   JT  JF  K           ANNOTATION
+  0000: 0x0020   0   0 0x00000004  ; A = seccomp_data.arch
+  0001: 0x0015   1   0 0xc000003e  ; if arch == x86_64 skip kill
+  0002: 0x0006   0   0 0x80000000  ; KILL_PROCESS (arch mismatch)
+  0003: 0x0020   0   0 0x00000000  ; A = seccomp_data.nr
+  0004: 0x0015   0   6 0x00000029  ; if nr == socket inspect domain, else skip +6
+  0005: 0x0020   0   0 0x00000010  ; A = args[0] (socket domain)
+  0006: 0x0015   3   0 0x00000002  ; if AF_INET -&gt; EPERM
+  0007: 0x0015   2   0 0x0000000a  ; if AF_INET6 -&gt; EPERM
+  0008: 0x0015   1   0 0x00000011  ; if AF_PACKET -&gt; EPERM
+  0009: 0x0006   0   0 0x7fff0000  ; ALLOW non-IP socket (e.g. AF_UNIX)
+  0010: 0x0006   0   0 0x00050001  ; ERRNO(EPERM) air-gapped IP/raw socket blocked
+  0011: 0x0015  28   0 0x00000065  ; if nr == 101 (ptrace) -&gt; EPERM
+  0012: 0x0015  27   0 0x00000136  ; if nr == 310 (process_vm_readv) -&gt; EPERM
+  0013: 0x0015  26   0 0x00000137  ; if nr == 311 (process_vm_writev) -&gt; EPERM
+  0014: 0x0015  25   0 0x000000a5  ; if nr == 165 (mount) -&gt; EPERM
+  0015: 0x0015  24   0 0x000000a6  ; if nr == 166 (umount2) -&gt; EPERM
+  0016: 0x0015  23   0 0x0000009b  ; if nr == 155 (pivot_root) -&gt; EPERM
+  0017: 0x0015  22   0 0x00000110  ; if nr == 272 (unshare) -&gt; EPERM
+  0018: 0x0015  21   0 0x00000134  ; if nr == 308 (setns) -&gt; EPERM
+  0019: 0x0015  20   0 0x00000141  ; if nr == 321 (bpf) -&gt; EPERM
+  0020: 0x0015  19   0 0x000000f6  ; if nr == 246 (kexec_load) -&gt; EPERM
+  0021: 0x0015  18   0 0x00000140  ; if nr == 320 (kexec_file_load) -&gt; EPERM
+  0022: 0x0015  17   0 0x000000af  ; if nr == 175 (init_module) -&gt; EPERM
+  0023: 0x0015  16   0 0x00000139  ; if nr == 313 (finit_module) -&gt; EPERM
+  0024: 0x0015  15   0 0x000000b0  ; if nr == 176 (delete_module) -&gt; EPERM
+  0025: 0x0015  14   0 0x0000012a  ; if nr == 298 (perf_event_open) -&gt; EPERM
+  0026: 0x0015  13   0 0x00000143  ; if nr == 323 (userfaultfd) -&gt; EPERM
+  0027: 0x0015  12   0 0x000000fa  ; if nr == 250 (keyctl) -&gt; EPERM
+  0028: 0x0015  11   0 0x000000f8  ; if nr == 248 (add_key) -&gt; EPERM
+  0029: 0x0015  10   0 0x000000f9  ; if nr == 249 (request_key) -&gt; EPERM
+  0030: 0x0015   9   0 0x000000a9  ; if nr == 169 (reboot) -&gt; EPERM
+  0031: 0x0015   8   0 0x000000a7  ; if nr == 167 (swapon) -&gt; EPERM
+  0032: 0x0015   7   0 0x000000a8  ; if nr == 168 (swapoff) -&gt; EPERM
+  0033: 0x0015   6   0 0x000000a1  ; if nr == 161 (chroot) -&gt; EPERM
+  0034: 0x0015   5   0 0x000000a4  ; if nr == 164 (settimeofday) -&gt; EPERM
+  0035: 0x0015   4   0 0x000000e3  ; if nr == 227 (clock_settime) -&gt; EPERM
+  0036: 0x0015   3   0 0x000001a9  ; if nr == 425 (io_uring_setup) -&gt; EPERM
+  0037: 0x0015   2   0 0x000001aa  ; if nr == 426 (io_uring_enter) -&gt; EPERM
+  0038: 0x0015   1   0 0x000001ab  ; if nr == 427 (io_uring_register) -&gt; EPERM
+  0039: 0x0006   0   0 0x7fff0000  ; ALLOW syscall
+  0040: 0x0006   0   0 0x00050001  ; ERRNO(EPERM) denied syscall
+</code></pre>
+    </details>
+    <footer>
+      <span>Generated by <a href="https://github.com/jdishongh3/agentcage">jdishongh3/agentcage</a> • <a href="./bpf-explorer.html">Launch Interactive seccomp-BPF Bytecode Explorer &rarr;</a></span>
+      <span>Author: Jacob William Dishongh (<a href="https://github.com/jdishongh3">@jdishongh3</a>)</span>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>agentcage seccomp-BPF Bytecode Compiler &amp; Syscall Step-Tracer</title>
+  <meta name="description" content="Interactive in-browser Linux classic seccomp-BPF (struct sock_filter) bytecode compiler, SHA-256 fingerprinter, and syscall VM instruction tracer for AI agent sandboxing." />
+  <style>
+    :root {
+      --bg:#050811; --panel:#0c1322; --panel-alt:#111b2e; --border:#1e293b;
+      --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e;
+      --bad:#ef4444; --warn:#f59e0b; --pink:#ec4899;
+      --mono:"JetBrains Mono",Consolas,monospace; --sans:"Inter",-apple-system,sans-serif;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); line-height:1.5; }
+    a { color:var(--accent); text-decoration:none; }
+    .wrap { max-width:1240px; margin:0 auto; padding:1.8rem 1.25rem 3.5rem; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem; margin-bottom:1.35rem; }
+    h1 { margin:0 0 0.25rem; font-size:1.65rem; }
+    .sub { color:var(--muted); font-family:var(--mono); font-size:0.8rem; }
+    .nav { display:flex; gap:0.6rem; flex-wrap:wrap; }
+    .btn { background:var(--panel-alt); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:0.45rem 0.82rem; font-family:var(--mono); font-size:0.78rem; cursor:pointer; display:inline-block; }
+    .btn:hover { border-color:#3b5278; }
+    .btn-primary { background:rgba(56,189,248,0.16); border-color:rgba(56,189,248,0.55); color:var(--accent); font-weight:600; }
+    .btn-atk { background:rgba(239,68,68,0.15); border-color:rgba(239,68,68,0.5); color:#fca5a5; font-weight:600; }
+    .btn-ok { background:rgba(34,197,94,0.15); border-color:rgba(34,197,94,0.5); color:#86efac; font-weight:600; }
+    .layout { display:grid; grid-template-columns:360px 1fr; gap:1.15rem; align-items:start; }
+    @media (max-width:960px) { .layout { grid-template-columns:1fr; } }
+    .box { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:1.1rem; }
+    .box h2 { margin:0 0 0.65rem; font-size:0.92rem; font-family:var(--mono); color:var(--accent); text-transform:uppercase; letter-spacing:0.05em; }
+    .opt { display:flex; align-items:center; gap:0.55rem; padding:0.45rem 0.6rem; border-radius:8px; background:#070c17; border:1px solid #162236; margin-bottom:0.45rem; font-family:var(--mono); font-size:0.79rem; cursor:pointer; }
+    .opt input { accent-color:var(--accent); }
+    .actions { display:flex; flex-wrap:wrap; gap:0.45rem; margin-top:0.5rem; }
+    .verdict { padding:0.75rem 0.95rem; border-radius:9px; font-family:var(--mono); font-size:0.81rem; margin-bottom:0.9rem; border:1px solid; }
+    .v-ok { background:rgba(34,197,94,0.13); border-color:rgba(34,197,94,0.45); color:#86efac; }
+    .v-bad { background:rgba(239,68,68,0.16); border-color:rgba(239,68,68,0.5); color:#fca5a5; }
+    .v-kill { background:rgba(236,72,153,0.18); border-color:rgba(236,72,153,0.55); color:#f9a8d4; }
+    .asm { background:#04070e; border:1px solid var(--border); border-radius:9px; padding:0.75rem; max-height:510px; overflow-y:auto; font-family:var(--mono); font-size:0.75rem; }
+    .insn { padding:0.18rem 0.45rem; border-radius:4px; white-space:pre; color:#94a3b8; }
+    .insn.hit { background:rgba(56,189,248,0.16); color:#f8fafc; font-weight:600; }
+    .insn.ret-allow { background:rgba(34,197,94,0.22); color:#86efac; font-weight:700; }
+    .insn.ret-deny { background:rgba(239,68,68,0.24); color:#fca5a5; font-weight:700; }
+    .insn.ret-kill { background:rgba(236,72,153,0.28); color:#f9a8d4; font-weight:700; }
+    .meta { font-family:var(--mono); font-size:0.75rem; color:var(--muted); margin-bottom:0.65rem; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <h1><code>agentcage</code> seccomp-BPF Bytecode Explorer</h1>
+        <div class="sub">Interactive Linux <code>struct sock_filter</code> Compiler + Classic BPF Virtual Machine Instruction Step-Tracer (<code>x86_64</code>)</div>
+      </div>
+      <div class="nav">
+        <a class="btn" href="./index.html">&larr; Home</a>
+        <a class="btn" href="./report.html">9-Probe Kernel Report</a>
+        <a class="btn btn-primary" href="https://github.com/jdishongh3/agentcage">GitHub Repo</a>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="box">
+        <h2>1. Kernel Filter Rules</h2>
+        <label class="opt"><input id="c-net" type="checkbox" checked /> Airgap IP/Raw Sockets (AF_INET/6/PACKET)</label>
+        <label class="opt"><input id="c-danger" type="checkbox" checked /> Block Escape Syscalls (ptrace/mount/unshare/bpf)</label>
+        <label class="opt"><input id="c-uring" type="checkbox" checked /> Block io_uring (425–427)</label>
+
+        <h2 style="margin-top:1.15rem;">2. Fire Live Syscall Into BPF VM</h2>
+        <div class="actions">
+          <button class="btn btn-atk" data-sc="socket_inet">socket(AF_INET) [IMDS Exfil]</button>
+          <button class="btn btn-ok" data-sc="socket_unix">socket(AF_UNIX) [Local IPC]</button>
+          <button class="btn btn-atk" data-sc="ptrace">ptrace(101) [Inject]</button>
+          <button class="btn btn-atk" data-sc="unshare">unshare(272) [NS Escape]</button>
+          <button class="btn btn-atk" data-sc="io_uring">io_uring_setup(425)</button>
+          <button class="btn btn-atk" data-sc="arch_i386">i386 Compat Bypass (0x40000003)</button>
+          <button class="btn btn-ok" data-sc="read">read(0) [Normal I/O]</button>
+        </div>
+      </section>
+
+      <section class="box">
+        <h2>Compiled <code>struct sock_filter</code> Bytecode &amp; Live Execution Trace</h2>
+        <div id="bpf-meta" class="meta"></div>
+        <div id="vm-verdict" class="verdict v-ok">Click a syscall button on the left to trace execution through the BPF bytecode.</div>
+        <div id="asm-view" class="asm"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const ARCH_X86_64 = 0xc000003e, ARCH_I386 = 0x40000003;
+    const OP_LD = 0x0020, OP_JEQ = 0x0015, OP_RET = 0x0006;
+    const RET_KILL = 0x80000000, RET_ALLOW = 0x7fff0000, RET_EPERM = 0x00050001;
+
+    const DANGEROUS = [
+      [101, "ptrace"], [310, "process_vm_readv"], [311, "process_vm_writev"],
+      [165, "mount"], [166, "umount2"], [155, "pivot_root"],
+      [272, "unshare"], [308, "setns"], [321, "bpf"],
+      [246, "kexec_load"], [175, "init_module"], [298, "perf_event_open"], [323, "userfaultfd"],
+    ];
+    const IOURING = [[425, "io_uring_setup"], [426, "io_uring_enter"], [427, "io_uring_register"]];
+
+    let program = [];
+    let lastSyscall = "socket_inet";
+
+    function compileBPF() {
+      const blockNet = document.getElementById("c-net").checked;
+      const blockDanger = document.getElementById("c-danger").checked;
+      const blockUring = document.getElementById("c-uring").checked;
+      const insns = [];
+      const emit = (code, jt, jf, k, note) => insns.push({ code, jt, jf, k: k >>> 0, note });
+
+      emit(OP_LD, 0, 0, 4, "A = seccomp_data.arch");
+      emit(OP_JEQ, 1, 0, ARCH_X86_64, "if arch == x86_64 skip kill");
+      emit(OP_RET, 0, 0, RET_KILL, "KILL_PROCESS (arch mismatch)");
+      emit(OP_LD, 0, 0, 0, "A = seccomp_data.nr");
+
+      if (blockNet) {
+        emit(OP_JEQ, 0, 6, 41, "if nr == 41 (socket) inspect domain, else skip +6");
+        emit(OP_LD, 0, 0, 16, "A = args[0] (socket domain)");
+        emit(OP_JEQ, 3, 0, 2, "if AF_INET (2) -> EPERM");
+        emit(OP_JEQ, 2, 0, 10, "if AF_INET6 (10) -> EPERM");
+        emit(OP_JEQ, 1, 0, 17, "if AF_PACKET (17) -> EPERM");
+        emit(OP_RET, 0, 0, RET_ALLOW, "ALLOW non-IP socket (e.g. AF_UNIX)");
+        emit(OP_RET, 0, 0, RET_EPERM, "ERRNO(EPERM) air-gapped IP socket blocked");
+      }
+
+      const denied = [];
+      if (blockDanger) denied.push(...DANGEROUS);
+      if (blockUring) denied.push(...IOURING);
+      denied.forEach(([nr, name], i) => {
+        emit(OP_JEQ, denied.length - i, 0, nr, `if nr == ${nr} (${name}) -> EPERM`);
+      });
+
+      emit(OP_RET, 0, 0, RET_ALLOW, "ALLOW syscall");
+      emit(OP_RET, 0, 0, RET_EPERM, "ERRNO(EPERM) denied syscall");
+      program = insns;
+      return insns;
+    }
+
+    async function hashProgram(insns) {
+      const buf = new ArrayBuffer(insns.length * 8);
+      const dv = new DataView(buf);
+      insns.forEach((f, i) => {
+        dv.setUint16(i * 8, f.code, true);
+        dv.setUint8(i * 8 + 2, f.jt);
+        dv.setUint8(i * 8 + 3, f.jf);
+        dv.setUint32(i * 8 + 4, f.k, true);
+      });
+      const dig = await crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(dig)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    const SCENARIOS = {
+      socket_inet: { label: "socket(AF_INET=2, SOCK_STREAM, 0)", arch: ARCH_X86_64, nr: 41, arg0: 2 },
+      socket_unix: { label: "socket(AF_UNIX=1, SOCK_STREAM, 0)", arch: ARCH_X86_64, nr: 41, arg0: 1 },
+      ptrace:      { label: "ptrace(PTRACE_TRACEME)", arch: ARCH_X86_64, nr: 101, arg0: 0 },
+      unshare:     { label: "unshare(CLONE_NEWUSER)", arch: ARCH_X86_64, nr: 272, arg0: 0x10000000 },
+      io_uring:    { label: "io_uring_setup(8, params)", arch: ARCH_X86_64, nr: 425, arg0: 8 },
+      arch_i386:   { label: "32-bit int 0x80 compat syscall", arch: ARCH_I386, nr: 1, arg0: 0 },
+      read:        { label: "read(fd=3, buf, 4096)", arch: ARCH_X86_64, nr: 0, arg0: 3 },
+    };
+
+    function simulate(sc) {
+      let acc = 0, pc = 0;
+      const trace = [];
+      while (pc < program.length && trace.length < 256) {
+        trace.push(pc);
+        const f = program[pc];
+        if (f.code === OP_LD) {
+          acc = f.k === 0 ? sc.nr : (f.k === 4 ? sc.arch : sc.arg0);
+          pc++;
+        } else if (f.code === OP_JEQ) {
+          pc += 1 + (acc === f.k ? f.jt : f.jf);
+        } else if (f.code === OP_RET) {
+          return { ret: f.k, trace };
+        }
+      }
+      return { ret: RET_KILL, trace };
+    }
+
+    async function refresh(scKey) {
+      lastSyscall = scKey || lastSyscall;
+      compileBPF();
+      const sha = await hashProgram(program);
+      document.getElementById("bpf-meta").textContent =
+        `Compiled ${program.length} struct sock_filter instructions (${program.length * 8} bytes) • SHA-256: ${sha}`;
+
+      const sc = SCENARIOS[lastSyscall];
+      const { ret, trace } = simulate(sc);
+      const hitSet = new Set(trace);
+      const finalPC = trace[trace.length - 1];
+
+      const vEl = document.getElementById("vm-verdict");
+      if (ret === RET_ALLOW) {
+        vEl.className = "verdict v-ok";
+        vEl.innerHTML = `<strong>SECCOMP_RET_ALLOW</strong> • <code>${sc.label}</code> permitted in ${trace.length} BPF VM steps (exit PC ${String(finalPC).padStart(4, "0")})`;
+      } else if (ret === RET_KILL) {
+        vEl.className = "verdict v-kill";
+        vEl.innerHTML = `<strong>SECCOMP_RET_KILL_PROCESS</strong> • <code>${sc.label}</code> killed immediately in ${trace.length} BPF VM steps (arch mismatch!)`;
+      } else {
+        vEl.className = "verdict v-bad";
+        vEl.innerHTML = `<strong>SECCOMP_RET_ERRNO(EPERM)</strong> • <code>${sc.label}</code> deterministically blocked by kernel in ${trace.length} BPF VM steps (exit PC ${String(finalPC).padStart(4, "0")})`;
+      }
+
+      document.getElementById("asm-view").innerHTML = program.map((f, pc) => {
+        let cls = "insn";
+        if (pc === finalPC) cls += ret === RET_ALLOW ? " ret-allow" : (ret === RET_KILL ? " ret-kill" : " ret-deny");
+        else if (hitSet.has(pc)) cls += " hit";
+        const line = `${String(pc).padStart(4, "0")}: 0x${f.code.toString(16).padStart(4, "0")} ${String(f.jt).padStart(3, " ")} ${String(f.jf).padStart(3, " ")} 0x${f.k.toString(16).padStart(8, "0")}  ; ${f.note}`;
+        return `<div class="${cls}">${line}</div>`;
+      }).join("");
+    }
+
+    ["c-net", "c-danger", "c-uring"].forEach(id => document.getElementById(id).addEventListener("change", () => refresh()));
+    document.querySelectorAll("[data-sc]").forEach(btn => btn.addEventListener("click", () => refresh(btn.dataset.sc)));
+    refresh("socket_inet");
+  </script>
+</body>
+</html>

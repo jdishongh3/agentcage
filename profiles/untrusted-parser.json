@@ -1,0 +1,21 @@
+{
+  "name": "untrusted-parser",
+  "description": "Room-1 Airlock Parser profile: ultra-tight memory/CPU/process bounds, air-gapped networking, strict Landlock read-only root, zero ambient credentials.",
+  "network_mode": "airgap",
+  "enable_namespaces": true,
+  "require_namespaces": false,
+  "block_dangerous_syscalls": true,
+  "block_io_uring": true,
+  "block_exec_after_init": false,
+  "scrub_environment": true,
+  "allowed_env_keys": ["PATH", "LANG", "LC_ALL", "TZ", "TMPDIR"],
+  "read_only_paths": ["/usr", "/lib", "/lib64", "/bin", "/etc/ld.so.cache"],
+  "read_write_paths": ["/dev/null", "/dev/zero", "/dev/urandom"],
+  "limits": {
+    "max_memory_mb": 256,
+    "max_cpu_seconds": 10,
+    "max_open_files": 64,
+    "max_processes": 16,
+    "max_file_size_mb": 8
+  }
+}

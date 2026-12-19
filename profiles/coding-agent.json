@@ -1,0 +1,21 @@
+{
+  "name": "coding-agent",
+  "description": "Sandboxed AI coding agent profile: allows workspace builds and local tools while blocking host credentials (~/.ssh, ~/.aws, ~/.env), kernel escape syscalls, and outbound exfiltration.",
+  "network_mode": "airgap",
+  "enable_namespaces": true,
+  "require_namespaces": false,
+  "block_dangerous_syscalls": true,
+  "block_io_uring": true,
+  "block_exec_after_init": false,
+  "scrub_environment": true,
+  "allowed_env_keys": ["PATH", "LANG", "LC_ALL", "TERM", "TZ", "HOME", "TMPDIR", "GOPATH", "GOCACHE", "PYTHONDONTWRITEBYTECODE"],
+  "read_only_paths": ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d", "/etc/alternatives", "/etc/ssl/certs"],
+  "read_write_paths": ["/dev/null", "/dev/zero", "/dev/urandom"],
+  "limits": {
+    "max_memory_mb": 1024,
+    "max_cpu_seconds": 120,
+    "max_open_files": 256,
+    "max_processes": 64,
+    "max_file_size_mb": 64
+  }
+}

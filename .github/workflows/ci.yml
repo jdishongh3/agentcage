@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  kernel-verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go-version: ["1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Go ${{ matrix.go-version }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go-version }}
+      - name: Vet & build static binary (zero external dependencies)
+        run: |
+          go vet ./...
+          go build -trimpath -ldflags="-s -w" -o ./agentcage ./cmd/agentcage
+          ls -lh ./agentcage
+      - name: Run unit tests + 9 real Linux kernel breakout tests
+        run: go test -v ./...
+      - name: Run live CLI selftest, BPF disassembler, report generator & benchmark
+        run: |
+          ./agentcage inspect-bpf --profile mcp-airgap
+          ./agentcage selftest --report /tmp/ci-kernel-report.html
+          ./agentcage bench --iterations 500

@@ -1,0 +1,21 @@
+{
+  "name": "mcp-airgap",
+  "description": "Air-gapped containment for untrusted MCP servers: zero outbound IP networking, strict Landlock filesystem allowlist, hostile syscall BPF filter, and ambient credential scrubbing.",
+  "network_mode": "airgap",
+  "enable_namespaces": true,
+  "require_namespaces": false,
+  "block_dangerous_syscalls": true,
+  "block_io_uring": true,
+  "block_exec_after_init": false,
+  "scrub_environment": true,
+  "allowed_env_keys": ["PATH", "LANG", "LC_ALL", "TERM", "TZ", "HOME", "TMPDIR"],
+  "read_only_paths": ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d", "/etc/alternatives"],
+  "read_write_paths": ["/dev/null", "/dev/zero", "/dev/urandom"],
+  "limits": {
+    "max_memory_mb": 512,
+    "max_cpu_seconds": 30,
+    "max_open_files": 128,
+    "max_processes": 32,
+    "max_file_size_mb": 32
+  }
+}

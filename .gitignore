@@ -1,0 +1,6 @@
+/agentcage
+/bin/
+*.out
+*.receipt.json
+*.tmp
+.DS_Store
