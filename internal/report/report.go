@@ -14,6 +14,13 @@ import (
 
 func esc(s string) string { return html.EscapeString(s) }
 
+func shortHex(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
+}
+
 func buildLayersSVG(rep *selftest.SuiteReport) string {
 	nsLabel := "Active (CLONE_NEWUSER|NET|UTS|IPC)"
 	nsColor := "#22c55e"
@@ -21,18 +28,24 @@ func buildLayersSVG(rep *selftest.SuiteReport) string {
 		nsLabel = "Fallback (seccomp-BPF + Landlock Airgap)"
 		nsColor = "#f59e0b"
 	}
+	statusText := fmt.Sprintf("%d / %d LIVE KERNEL BREAKOUT PROBES CONTAINED", rep.PassedCount, rep.TotalCount)
+	statusColor := nsColor
+	if !rep.AllContained {
+		statusText = fmt.Sprintf("CONTAINMENT FAILURE (%d / %d PROBES CONTAINED)", rep.PassedCount, rep.TotalCount)
+		statusColor = "#ef4444"
+	}
 	return fmt.Sprintf(`<svg viewBox="0 0 1040 270" role="img" aria-label="Five-Layer Linux Kernel Containment Stack" style="width:100%%;height:auto;background:#060a14;border:1px solid #1e293b;border-radius:12px;">
   <rect x="24" y="20" width="992" height="230" rx="12" fill="#09101f" stroke="#38bdf8" stroke-width="1.6"/>
   <text x="42" y="44" fill="#38bdf8" font-size="11.5" font-weight="700" font-family="monospace">LAYER 1 • LINUX NAMESPACES &amp; ENV SCRUBBER — %s</text>
   <rect x="46" y="58" width="948" height="174" rx="10" fill="#0c1528" stroke="#a78bfa" stroke-width="1.6"/>
-  <text x="64" y="81" fill="#c4b5fd" font-size="11.5" font-weight="700" font-family="monospace">LAYER 2 • PR_SET_NO_NEW_PRIVS=1 &amp; KERNEL RLIMITS (RLIMIT_AS / CPU / NOFILE / FSIZE)</text>
+  <text x="64" y="81" fill="#c4b5fd" font-size="11.5" font-weight="700" font-family="monospace">LAYER 2 • CAP DROP + PR_SET_NO_NEW_PRIVS=1 &amp; KERNEL RLIMITS (AS / CPU / NOFILE / FSIZE / NPROC)</text>
   <rect x="68" y="95" width="904" height="120" rx="9" fill="#0f1a31" stroke="#22c55e" stroke-width="1.6"/>
-  <text x="86" y="118" fill="#86efac" font-size="11.5" font-weight="700" font-family="monospace">LAYER 3 • LINUX LANDLOCK LSM (ABI v%d) — EACCES ON ~/.ssh, ~/.aws, --ro WRITES</text>
+  <text x="86" y="118" fill="#86efac" font-size="11.5" font-weight="700" font-family="monospace">LAYER 3 • LINUX LANDLOCK LSM (ABI v%d) — EACCES ON ~/.ssh, ~/.aws, --ro WRITES + IPC/SIGNAL SCOPE</text>
   <rect x="90" y="132" width="860" height="66" rx="8" fill="#131f38" stroke="#ec4899" stroke-width="1.8"/>
-  <text x="108" y="154" fill="#f9a8d4" font-size="11.5" font-weight="700" font-family="monospace">LAYER 4 • COMPILED seccomp-BPF (%s, %d insns, sha256=%s...) — EPERM ON AF_INET/ptrace/unshare/io_uring</text>
+  <text x="108" y="154" fill="#f9a8d4" font-size="11.5" font-weight="700" font-family="monospace">LAYER 4 • COMPILED seccomp-BPF (%s, %d insns, sha256=%s...) — EPERM ON NON-UNIX/clone(NEW*)/ptrace/io_uring</text>
   <rect x="112" y="164" width="816" height="24" rx="5" fill="#1e293b" stroke="%s" stroke-width="1.2"/>
-  <text x="520" y="180" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="monospace">UNTRUSTED AI AGENT / MCP SERVER PROCESS (9 / 9 LIVE KERNEL BREAKOUT PROBES CONTAINED)</text>
-</svg>`, esc(nsLabel), rep.LandlockABI, esc(rep.KernelArch), rep.SeccompInsns, esc(rep.SeccompBPFSHA256[:16]), nsColor)
+  <text x="520" y="180" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="monospace">UNTRUSTED AI AGENT / MCP SERVER PROCESS (%s)</text>
+</svg>`, esc(nsLabel), rep.LandlockABI, esc(rep.KernelArch), rep.SeccompInsns, esc(shortHex(rep.SeccompBPFSHA256, 16)), statusColor, esc(statusText))
 }
 
 // RenderHTML generates a zero-CDN interactive HTML/SVG kernel containment report.
@@ -50,10 +63,14 @@ func RenderHTML(rep *selftest.SuiteReport) string {
 	}
 
 	bannerCls := "banner-ok"
+	kpiColor := "var(--ok)"
+	kpiLabel := "PASS"
 	bannerTxt := fmt.Sprintf("ALL %d/%d LIVE LINUX KERNEL BREAKOUT PROBES CONTAINED • Landlock ABI v%d • seccomp-BPF %d insns (SHA-256: %s...)",
-		rep.PassedCount, rep.TotalCount, rep.LandlockABI, rep.SeccompInsns, rep.SeccompBPFSHA256[:20])
+		rep.PassedCount, rep.TotalCount, rep.LandlockABI, rep.SeccompInsns, shortHex(rep.SeccompBPFSHA256, 20))
 	if !rep.AllContained {
 		bannerCls = "banner-bad"
+		kpiColor = "var(--bad)"
+		kpiLabel = "FAIL"
 		bannerTxt = fmt.Sprintf("CONTAINMENT FAILURE: %d/%d probes passed", rep.PassedCount, rep.TotalCount)
 	}
 
@@ -102,14 +119,14 @@ func RenderHTML(rep *selftest.SuiteReport) string {
     <div class="sub">Zero-Dependency Go Kernel Sandbox • Arch: %s • Landlock LSM ABI v%d • Compiled Classic seccomp-BPF</div>
     <div class="banner %s">%s</div>
     <div class="kpis">
-      <div class="kpi"><div class="k">Breakout Probes</div><div class="v" style="color:var(--ok)">%d / %d PASS</div></div>
+      <div class="kpi"><div class="k">Breakout Probes</div><div class="v" style="color:%s">%d / %d %s</div></div>
       <div class="kpi"><div class="k">Landlock LSM ABI</div><div class="v" style="color:var(--accent)">v%d</div></div>
       <div class="kpi"><div class="k">BPF Instructions</div><div class="v">%d</div></div>
       <div class="kpi"><div class="k">Linux Namespaces</div><div class="v" style="color:var(--ok);font-size:1.1rem">%v</div></div>
     </div>
     <h2>Defense-in-Depth Kernel Containment Architecture</h2>
     %s
-    <h2>9 Live OS / Kernel Breakout Probes (Executed Inside Real Caged Child Processes)</h2>
+    <h2>%d Live OS / Kernel Breakout Probes (Executed Inside Real Caged Child Processes)</h2>
     <table>
       <thead>
         <tr><th>ID</th><th>Verdict</th><th>Attack Vector &amp; Kernel Boundary</th><th>Expected</th><th>Observed Kernel Response</th><th>Time</th></tr>
@@ -129,16 +146,51 @@ func RenderHTML(rep *selftest.SuiteReport) string {
 </html>
 `,
 		esc(rep.KernelArch), rep.LandlockABI, bannerCls, esc(bannerTxt),
-		rep.PassedCount, rep.TotalCount, rep.LandlockABI, rep.SeccompInsns, rep.NamespacesActive,
-		buildLayersSVG(rep), rows.String(),
+		kpiColor, rep.PassedCount, rep.TotalCount, kpiLabel, rep.LandlockABI, rep.SeccompInsns, rep.NamespacesActive,
+		buildLayersSVG(rep), rep.TotalCount, rows.String(),
 		rep.SeccompInsns, esc(rep.SeccompBPFSHA256), esc(rep.BPFDisassembly),
 	)
 }
 
-// WriteHTML writes the interactive HTML/SVG report to `path`.
+// WriteHTML writes the interactive HTML/SVG report to `path` atomically (temp file + sync + rename).
 func WriteHTML(rep *selftest.SuiteReport, path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(RenderHTML(rep)), 0o644)
+	data := []byte(RenderHTML(rep))
+	if info, err := os.Stat(path); err == nil && !info.Mode().IsRegular() {
+		return os.WriteFile(path, data, 0o644)
+	}
+	tmp, err := os.CreateTemp(dir, ".agentcage-report-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }

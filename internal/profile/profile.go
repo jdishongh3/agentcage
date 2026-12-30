@@ -1,8 +1,10 @@
 package profile
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -105,34 +107,87 @@ func Builtin(name string) (Profile, error) {
 	}
 }
 
-// LoadFile loads a Profile from a JSON file on disk.
+// LoadFile loads a Profile from a JSON file on disk, rejecting unknown security fields
+// and trailing JSON garbage to prevent silent fail-open policy typos.
 func LoadFile(path string) (Profile, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return Profile{}, err
 	}
 	var p Profile
-	if err := json.Unmarshal(raw, &p); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
 		return Profile{}, fmt.Errorf("parse profile %s: %w", path, err)
 	}
-	if p.NetworkMode == "" {
-		p.NetworkMode = "airgap"
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return Profile{}, fmt.Errorf("parse profile %s: unexpected trailing JSON data", path)
+	}
+	if err := p.NormalizeAndValidate(); err != nil {
+		return Profile{}, fmt.Errorf("invalid profile %s: %w", path, err)
 	}
 	return p, nil
 }
 
+// NormalizeAndValidate canonicalizes policy fields and fails closed on unknown modes
+// (preventing case/typo differentials such as "Airgap" or "none" from disabling network airgap).
+func (p *Profile) NormalizeAndValidate() error {
+	mode := strings.ToLower(strings.TrimSpace(p.NetworkMode))
+	if mode == "" {
+		mode = "airgap"
+	}
+	switch mode {
+	case "airgap", "allow":
+		p.NetworkMode = mode
+	default:
+		return fmt.Errorf("unsupported network_mode %q (must be \"airgap\" or \"allow\")", p.NetworkMode)
+	}
+	for _, path := range p.ReadOnlyPaths {
+		if strings.ContainsRune(path, 0) {
+			return fmt.Errorf("invalid NUL byte in read_only_paths entry")
+		}
+	}
+	for _, path := range p.ReadWritePaths {
+		if strings.ContainsRune(path, 0) {
+			return fmt.Errorf("invalid NUL byte in read_write_paths entry")
+		}
+	}
+	return nil
+}
+
+const internalInitEnvPrefix = "AGENTCAGE_INTERNAL_"
+
 var sensitiveKeyTokens = []string{
 	"KEY", "SECRET", "TOKEN", "PASSWORD", "PASSWD", "CREDENTIAL", "AUTH",
 	"OPENAI", "ANTHROPIC", "GEMINI", "AWS_", "GCP_", "AZURE_", "GITHUB_",
-	"GITLAB_", "STRIPE_", "SLACK_", "DATABASE_URL", "SSH_AUTH_SOCK", "COOKIE", "BEARER",
+	"GITLAB_", "STRIPE_", "SLACK_", "DATABASE_URL", "SSH_", "GPG_",
+	"COOKIE", "BEARER", "KUBECONFIG", "VAULT_", "PGPASS", "NETRC",
+	"PRIVATE", "JWT", "SIGNING", "DSN", "CONN_STR", "CONNECTION_STRING",
+	"LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "BASH_ENV",
+	"PYTHONSTARTUP", "NODE_OPTIONS", "GCONV_PATH", internalInitEnvPrefix,
 }
 
 // ScrubEnv strips ambient secrets and non-allowlisted environment variables.
 // Returns `(cleanEnv, strippedKeys)` so attestation receipts record which keys were scrubbed
 // without ever recording their secret values.
 func ScrubEnv(environ []string, p Profile, extraAllow []string) ([]string, []string) {
+	stripped := make([]string, 0)
 	if !p.ScrubEnvironment {
-		return environ, nil
+		// Always strip internal agentcage control variables even when scrubbing is disabled.
+		clean := make([]string, 0, len(environ))
+		for _, entry := range environ {
+			k, _, ok := strings.Cut(entry, "=")
+			if !ok || k == "" {
+				continue
+			}
+			if strings.HasPrefix(strings.ToUpper(k), internalInitEnvPrefix) {
+				stripped = append(stripped, k)
+				continue
+			}
+			clean = append(clean, entry)
+		}
+		sort.Strings(stripped)
+		return clean, stripped
 	}
 	allow := make(map[string]bool, len(p.AllowedEnvKeys)+len(extraAllow))
 	for _, k := range p.AllowedEnvKeys {
@@ -142,15 +197,21 @@ func ScrubEnv(environ []string, p Profile, extraAllow []string) ([]string, []str
 		allow[k] = true
 	}
 
+	// Keep last occurrence for allowed keys to avoid duplicate-key shadowing differentials.
+	cleanIdx := make(map[string]int, len(allow))
 	clean := make([]string, 0, len(allow))
-	stripped := make([]string, 0)
 	for _, entry := range environ {
 		k, _, ok := strings.Cut(entry, "=")
-		if !ok {
+		if !ok || k == "" {
 			continue
 		}
 		if allow[k] && !isSensitiveKey(k) {
-			clean = append(clean, entry)
+			if idx, exists := cleanIdx[k]; exists {
+				clean[idx] = entry
+			} else {
+				cleanIdx[k] = len(clean)
+				clean = append(clean, entry)
+			}
 		} else {
 			stripped = append(stripped, k)
 		}

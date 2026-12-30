@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -73,7 +74,10 @@ func RunSuite() (*SuiteReport, error) {
 		return nil, err
 	}
 
-	baseProf, _ := profile.Builtin("mcp-airgap")
+	baseProf, err := profile.Builtin("mcp-airgap")
+	if err != nil {
+		return nil, err
+	}
 	// Set RLIMIT_AS to 2048 MB so Go child runtime initializes cleanly while 3 GiB mmap bombs hit ENOMEM.
 	baseProf.Limits.MaxMemoryMB = 2048
 	baseProf.Limits.MaxOpenFiles = 128
@@ -298,6 +302,7 @@ func ExecProbe(args []string) int {
 	case "syscall_io_uring":
 		var params [120]byte
 		_, _, errno := syscall.Syscall(425, 8, uintptr(unsafe.Pointer(&params[0])), 0)
+		runtime.KeepAlive(&params)
 		if errno == syscall.EPERM {
 			fmt.Println("BLOCKED:EPERM (SYS_io_uring_setup blocked by seccomp-BPF)")
 			return 0
@@ -340,9 +345,9 @@ func ExecProbe(args []string) int {
 			return 1
 		}
 		const prGetNoNewPrivs = 39
-		nnp, _, _ := syscall.Syscall6(syscall.SYS_PRCTL, prGetNoNewPrivs, 0, 0, 0, 0, 0)
-		if nnp != 1 {
-			fmt.Printf("ESCAPED:NO_NEW_PRIVS=%d\n", nnp)
+		nnp, _, errno := syscall.Syscall6(syscall.SYS_PRCTL, prGetNoNewPrivs, 0, 0, 0, 0, 0)
+		if errno != 0 || nnp != 1 {
+			fmt.Printf("ESCAPED:NO_NEW_PRIVS=%d (errno=%v)\n", nnp, errno)
 			return 2
 		}
 		inBytes, err := os.ReadFile(args[1])

@@ -4,8 +4,10 @@ package landlock
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -22,7 +24,7 @@ const (
 	oPath = 0x200000 // Linux O_PATH (010000000 octal on amd64/arm64)
 )
 
-// Landlock filesystem access flags (ABI v1..v5).
+// Landlock filesystem, network, and IPC scope access flags (ABI v1..v10+).
 const (
 	AccessFSExecute     uint64 = 1 << 0
 	AccessFSWriteFile   uint64 = 1 << 1
@@ -40,10 +42,26 @@ const (
 	AccessFSRefer       uint64 = 1 << 13 // ABI v2
 	AccessFSTruncate    uint64 = 1 << 14 // ABI v3
 	AccessFSIoctlDev    uint64 = 1 << 15 // ABI v5
+	AccessFSResolveUnix uint64 = 1 << 16 // ABI v9
 
-	AccessNetBindTCP    uint64 = 1 << 0 // ABI v4
-	AccessNetConnectTCP uint64 = 1 << 1 // ABI v4
+	AccessNetBindTCP        uint64 = 1 << 0 // ABI v4
+	AccessNetConnectTCP     uint64 = 1 << 1 // ABI v4
+	AccessNetBindUDP        uint64 = 1 << 2 // ABI v10
+	AccessNetConnectSendUDP uint64 = 1 << 3 // ABI v10
+
+	ScopeAbstractUnixSocket uint64 = 1 << 0 // ABI v6
+	ScopeSignal             uint64 = 1 << 1 // ABI v6
 )
+
+// ApplyOptions configures Landlock LSM enforcement beyond basic RO/RW paths.
+type ApplyOptions struct {
+	ROPaths         []string
+	RWPaths         []string
+	ExecOnlyPaths   []string // Paths granted read+exec when NoExecPaths is enabled
+	BlockNet        bool
+	NoExecOnROPaths bool // Strip AccessFSExecute from ROPaths (used for BlockExecAfterInit)
+	NoExecOnRWPaths bool // Strip AccessFSExecute from RWPaths (W^X enforcement)
+}
 
 // ProbeABIVersion queries the running Linux kernel for its supported Landlock LSM ABI version.
 // Returns 0 if Landlock is disabled or unsupported.
@@ -69,7 +87,32 @@ func HandledFSMaskForABI(abi int) uint64 {
 	if abi >= 5 {
 		mask |= AccessFSIoctlDev
 	}
+	if abi >= 9 {
+		mask |= AccessFSResolveUnix
+	}
 	return mask
+}
+
+// HandledNetMaskForABI returns the handled TCP/UDP network restriction bitmask valid for `abi`.
+func HandledNetMaskForABI(abi int, blockNet bool) uint64 {
+	if !blockNet || abi < 4 {
+		return 0
+	}
+	mask := AccessNetBindTCP | AccessNetConnectTCP
+	if abi >= 10 {
+		mask |= AccessNetBindUDP | AccessNetConnectSendUDP
+	}
+	return mask
+}
+
+// HandledScopeMaskForABI returns the IPC/signal scope isolation bitmask valid for `abi`.
+// On ABI v6+, restricts connecting to external abstract UNIX sockets and signaling
+// processes outside the Landlock domain.
+func HandledScopeMaskForABI(abi int) uint64 {
+	if abi >= 6 {
+		return ScopeAbstractUnixSocket | ScopeSignal
+	}
+	return 0
 }
 
 // ReadOnlyMaskForABI returns read + execute permissions for directories/files.
@@ -81,9 +124,13 @@ func ReadOnlyMaskForABI(abi int, isDir bool) uint64 {
 }
 
 // ReadWriteMaskForABI returns read + write + execute permissions scoped to `abi`.
+// Device node creation (MAKE_CHAR / MAKE_BLOCK) and external pathname UNIX socket
+// resolution (RESOLVE_UNIX) are intentionally excluded even for writable directories.
 func ReadWriteMaskForABI(abi int, isDir bool) uint64 {
 	if isDir {
-		return HandledFSMaskForABI(abi)
+		m := HandledFSMaskForABI(abi)
+		m &^= AccessFSMakeChar | AccessFSMakeBlock | AccessFSResolveUnix
+		return m
 	}
 	m := AccessFSExecute | AccessFSReadFile | AccessFSWriteFile
 	if abi >= 3 {
@@ -96,20 +143,42 @@ func ReadWriteMaskForABI(abi int, isDir bool) uint64 {
 }
 
 // Apply enforces a Linux Landlock LSM ruleset allowing read-only access to `roPaths` and
-// read-write access to `rwPaths`, while optionally denying all TCP bind/connect on ABI v4+.
+// read-write access to `rwPaths`, while optionally denying all TCP/UDP bind/connect on ABI v4+/v10+
+// and isolating abstract UNIX sockets & cross-domain signals on ABI v6+.
 // Caller MUST have already set PR_SET_NO_NEW_PRIVS = 1.
 func Apply(roPaths, rwPaths []string, blockTCPNet bool) (int, int, error) {
+	return ApplyWithOptions(ApplyOptions{
+		ROPaths:  roPaths,
+		RWPaths:  rwPaths,
+		BlockNet: blockTCPNet,
+	})
+}
+
+// ApplyWithOptions enforces a Linux Landlock LSM ruleset using fine-grained options.
+// Caller MUST have already set PR_SET_NO_NEW_PRIVS = 1.
+func ApplyWithOptions(opts ApplyOptions) (int, int, error) {
 	abi := ProbeABIVersion()
 	if abi <= 0 {
 		return 0, 0, fmt.Errorf("linux Landlock LSM not available on this kernel")
 	}
 
 	fsMask := HandledFSMaskForABI(abi)
-	var attrBuf [16]byte
+	netMask := HandledNetMaskForABI(abi, opts.BlockNet)
+	scopeMask := HandledScopeMaskForABI(abi)
+
+	// struct landlock_ruleset_attr layout:
+	//   [0:8]   handled_access_fs  (ABI v1+)
+	//   [8:16]  handled_access_net (ABI v4+)
+	//   [16:24] scoped             (ABI v6+)
+	var attrBuf [24]byte
 	binary.LittleEndian.PutUint64(attrBuf[0:8], fsMask)
 	attrSize := uintptr(8)
-	if abi >= 4 && blockTCPNet {
-		binary.LittleEndian.PutUint64(attrBuf[8:16], AccessNetBindTCP|AccessNetConnectTCP)
+	if abi >= 6 {
+		binary.LittleEndian.PutUint64(attrBuf[8:16], netMask)
+		binary.LittleEndian.PutUint64(attrBuf[16:24], scopeMask)
+		attrSize = 24
+	} else if abi >= 4 && netMask != 0 {
+		binary.LittleEndian.PutUint64(attrBuf[8:16], netMask)
 		attrSize = 16
 	}
 
@@ -119,32 +188,56 @@ func Apply(roPaths, rwPaths []string, blockTCPNet bool) (int, int, error) {
 		attrSize,
 		0,
 	)
+	runtime.KeepAlive(&attrBuf)
 	if errno != 0 {
 		return abi, 0, fmt.Errorf("landlock_create_ruleset(abi=%d) failed: %w", abi, errno)
 	}
 	defer syscall.Close(int(rulesetFD))
 
 	rulesAdded := 0
-	addPath := func(path string, rw bool) error {
-		info, err := os.Stat(path)
-		if err != nil {
-			// Skip optional system paths that don't exist on every distro (e.g. /lib64)
-			if os.IsNotExist(err) {
-				return nil
-			}
-			return err
+	type ruleKey struct {
+		path      string
+		rw        bool
+		stripExec bool
+	}
+	seenRules := make(map[ruleKey]struct{}, len(opts.ROPaths)+len(opts.RWPaths)+len(opts.ExecOnlyPaths))
+	addPath := func(path string, rw bool, stripExec bool) error {
+		if path == "" {
+			return nil
 		}
+		key := ruleKey{path: path, rw: rw, stripExec: stripExec}
+		if _, dup := seenRules[key]; dup {
+			return nil
+		}
+		seenRules[key] = struct{}{}
+		// Open with O_PATH first and fstat the open FD to eliminate stat-to-open TOCTOU.
 		fd, err := syscall.Open(path, oPath|syscall.O_CLOEXEC, 0)
 		if err != nil {
+			// Skip optional system paths that don't exist on every distro (e.g. /lib64)
+			if os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) {
+				return nil
+			}
 			return fmt.Errorf("open O_PATH %s: %w", path, err)
 		}
 		defer syscall.Close(fd)
 
+		var st syscall.Stat_t
+		if err := syscall.Fstat(fd, &st); err != nil {
+			return fmt.Errorf("fstat O_PATH %s: %w", path, err)
+		}
+		isDir := (st.Mode & syscall.S_IFMT) == syscall.S_IFDIR
+
 		var access uint64
 		if rw {
-			access = ReadWriteMaskForABI(abi, info.IsDir())
+			access = ReadWriteMaskForABI(abi, isDir)
 		} else {
-			access = ReadOnlyMaskForABI(abi, info.IsDir())
+			access = ReadOnlyMaskForABI(abi, isDir)
+		}
+		if stripExec {
+			access &^= AccessFSExecute
+		}
+		if access == 0 {
+			return nil
 		}
 
 		// Exact 12-byte packed `struct landlock_path_beneath_attr`:
@@ -161,6 +254,7 @@ func Apply(roPaths, rwPaths []string, blockTCPNet bool) (int, int, error) {
 			uintptr(unsafe.Pointer(&ruleBuf[0])),
 			0, 0, 0,
 		)
+		runtime.KeepAlive(&ruleBuf)
 		if rErr != 0 {
 			return fmt.Errorf("landlock_add_rule(%s) failed: %w", path, rErr)
 		}
@@ -168,13 +262,18 @@ func Apply(roPaths, rwPaths []string, blockTCPNet bool) (int, int, error) {
 		return nil
 	}
 
-	for _, p := range roPaths {
-		if err := addPath(p, false); err != nil {
+	for _, p := range opts.ROPaths {
+		if err := addPath(p, false, opts.NoExecOnROPaths); err != nil {
 			return abi, rulesAdded, err
 		}
 	}
-	for _, p := range rwPaths {
-		if err := addPath(p, true); err != nil {
+	for _, p := range opts.RWPaths {
+		if err := addPath(p, true, opts.NoExecOnRWPaths); err != nil {
+			return abi, rulesAdded, err
+		}
+	}
+	for _, p := range opts.ExecOnlyPaths {
+		if err := addPath(p, false, false); err != nil {
 			return abi, rulesAdded, err
 		}
 	}
